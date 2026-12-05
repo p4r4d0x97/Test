@@ -19,6 +19,14 @@
 
 from PyInstaller.utils.hooks import collect_submodules
 
+# ── Single file or folder ───────────────────────────────────────────────────
+# False = dist\NetMap\ folder with NetMap.exe inside (recommended). Nothing is
+#         unpacked to %TEMP% on start, so antivirus has far less to hold up —
+#         starts in about a second. Copy / share the WHOLE NetMap folder.
+# True  = one NetMap.exe. It unpacks itself to %TEMP% on every start; company
+#         antivirus often holds or blocks that, giving a blank CMD window.
+ONE_FILE = False
+
 block_cipher = None
 
 # All third-party deps that inventory.py + server.py need
@@ -57,20 +65,13 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
-    [],
+_exe_opts = dict(
     name='NetMap',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,                 # UPX-packed files are often flagged by antivirus
     upx_exclude=[],
-    runtime_tmpdir=None,
     console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -79,3 +80,11 @@ exe = EXE(
     entitlements_file=None,
     icon=None,
 )
+
+if ONE_FILE:
+    exe = EXE(pyz, a.scripts, a.binaries, a.zipfiles, a.datas, [],
+              runtime_tmpdir=None, **_exe_opts)
+else:
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **_exe_opts)
+    coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas,
+                   strip=False, upx=False, upx_exclude=[], name='NetMap')

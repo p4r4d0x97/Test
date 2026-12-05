@@ -59,19 +59,25 @@ def build():
 
 def show_result():
     exe = Path("dist/NetMap.exe")
-    if exe.exists():
-        size_mb = exe.stat().st_size / (1024*1024)
+    folder_exe = Path("dist/NetMap/NetMap.exe")
+    if folder_exe.exists():
+        total = sum(f.stat().st_size for f in Path("dist/NetMap").rglob("*") if f.is_file())
         print()
-        print(f"[✓] Built: {exe.resolve()} ({size_mb:.1f} MB)")
+        print(f"[✓] Built folder: {folder_exe.parent.resolve()} ({total/(1024*1024):.1f} MB)")
+        print("    Copy the WHOLE NetMap folder; start NetMap.exe inside it.")
+    elif exe.exists():
         print()
-        print("First launch:")
-        print("  1. Copy NetMap.exe to the target machine (or shared drive)")
-        print("  2. Double-click it, or:  NetMap.exe \"C:\\floorplan\\to plan\\inventory.xml\"")
-        print("  3. The browser opens at https://localhost:8000")
-        print("     — first time only: 'Advanced -> Proceed' on the certificate warning")
-        print()
+        print(f"[✓] Built: {exe.resolve()} ({exe.stat().st_size/(1024*1024):.1f} MB)")
     else:
         print("[!] Build produced no NetMap.exe — check errors above.")
+        return
+    print()
+    print("First launch:")
+    print("  1. Double-click NetMap.exe, or:  NetMap.exe \"C:\\floorplan\\to plan\\inventory.xml\"")
+    print("     A second copy on the same PC:  NetMap.exe \"...inventory.xml\" --port=8001")
+    print("  2. The browser opens at https://localhost:8000")
+    print("     — first time only: 'Advanced -> Proceed' on the certificate warning")
+    print()
 
 if __name__ == "__main__":
     print("=== NetMap build ===")
