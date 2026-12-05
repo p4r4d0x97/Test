@@ -620,6 +620,7 @@ body.dim-ok #lDev g.dg.st-online:hover{opacity:1}
 .abtn{padding:6px 16px;border-radius:6px;cursor:pointer;font-family:var(--f);
   font-size:.75rem;border:1px solid;transition:all .11s;
   background:rgba(255,255,255,.03);border-color:var(--border);color:var(--text)}
+#cmdout-body > *{flex-shrink:0}   /* boxes keep their height; the window scrolls */
 .about-tab details{border:1px solid var(--border);border-radius:6px;background:rgba(255,255,255,.015)}
 .about-tab details+details{margin-top:6px}
 .about-tab summary{cursor:pointer;padding:9px 12px;font-family:var(--fm);font-size:.74rem;color:var(--accent);letter-spacing:.04em;list-style:none}
@@ -1837,7 +1838,7 @@ body.dim-ok #lDev g.dg.st-online:hover{opacity:1}
         <button type="button" class="mcl" onclick="closeOv('ov-cmdoutzoom')">✕</button>
       </div>
     </div>
-    <div id="cmdoutzoom-body" style="padding:14px;max-height:82vh;overflow-y:auto;
+    <div id="cmdoutzoom-body" style="padding:14px;flex:1;min-height:0;overflow-y:auto;
       font-family:var(--fm);font-size:.78rem;color:var(--text);line-height:1.55;
       white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.4)"></div>
   </div>
@@ -1860,7 +1861,7 @@ body.dim-ok #lDev g.dg.st-online:hover{opacity:1}
       </div>
     </div>
     <div class="mb" id="cmdout-body" style="display:flex;flex-direction:column;gap:11px;
-      padding:14px;max-height:75vh;overflow-y:auto"></div>
+      padding:14px;flex:1;min-height:0;overflow-y:auto"></div>
   </div>
 </div>
 
@@ -14844,7 +14845,7 @@ function openBulkAdmin(){
   out.id='bulk-out';
   out.style.cssText='margin-top:6px;padding:9px 11px;border-radius:6px;background:rgba(0,0,0,.3);'+
     'font-family:var(--fm);font-size:.84rem;line-height:1.5;color:var(--muted);max-height:420px;overflow-y:auto;'+
-    'white-space:pre-wrap;word-break:break-word;display:none;'+
+    'white-space:pre-wrap;word-break:break-word;display:none;flex-shrink:0;'+
     'border:1px solid var(--border)';
   body.appendChild(out);
 
@@ -15148,14 +15149,23 @@ async function runBulkPcPower(devs, action, credBox, btn){
 }
 
 // ── Bulk PC run-command with offline pre-check ──────────────────
+// PC commands: progress and results go to the output window (with its STEPS block),
+// so Bulk Admin's small status box only shows a one-line problem (no credentials,
+// network error) and otherwise stays hidden.
+function _pcSay(text, kind){
+  const out = document.getElementById('bulk-out'); if(!out) return;
+  const t = String(text || '').trim();
+  if(kind === 'err' || (kind === 'warn' && !t.includes('\n'))) showBulkOut(t.split('\n').pop(), kind);
+  else out.style.display = 'none';
+}
 async function runBulkPcCmd(devs, cmd, credBox, btn){
   const {user,pass}=getCreds(credBox);
-  if(!user||!pass){ showBulkOut('Enter username and password first.','warn'); return; }
+  if(!user||!pass){ _pcSay('Enter username and password first.','warn'); return; }
 
   setBtnBusy(btn,true,'Pinging…');
   const steps = cmdSteps();
   let log = `Step 1/2 — Pinging ${devs.length} PC${devs.length>1?'s':''} to find offline ones…\n`;
-  showBulkOut(log,'info');
+  _pcSay(log,'info');
 
   let pre;
   try{
@@ -15166,11 +15176,11 @@ async function runBulkPcCmd(devs, cmd, credBox, btn){
     pre=await r.json();
     if(!pre.ok){
       log+='✗ '+(pre.error||'ping failed')+'\n';
-      showBulkOut(log,'err'); setBtnBusy(btn,false); return;
+      _pcSay(log,'err'); setBtnBusy(btn,false); return;
     }
   } catch(e){
     log+='✗ Network error: '+e.message+'\n';
-    showBulkOut(log,'err'); setBtnBusy(btn,false); return;
+    _pcSay(log,'err'); setBtnBusy(btn,false); return;
   }
 
   log+=`  ✓ ${pre.online_count} online · ${pre.offline_count} offline\n`;
@@ -15183,7 +15193,7 @@ async function runBulkPcCmd(devs, cmd, credBox, btn){
 
   if(pre.online_count===0){
     log+='\nNothing to do — all selected PCs are offline.\n';
-    showBulkOut(log,'warn'); setBtnBusy(btn,false);
+    _pcSay(log,'warn'); setBtnBusy(btn,false);
     steps.add('Nothing run — all PCs offline');
     showCmdOutputModal('WINDOWS COMMAND OUTPUT', devs.length + ' PC' + (devs.length!==1?'s':'') + ' · ' + cmd,
       offlineCmdItems(pre.offline), steps);
@@ -15193,11 +15203,11 @@ async function runBulkPcCmd(devs, cmd, credBox, btn){
   if(!confirm(`Run on ${pre.online_count} PC${pre.online_count>1?'s':''}?` +
       (pre.offline_count ? `\n(${pre.offline_count} offline — skipped)` : '') + `\n\nCommand: ${cmd}`)){
     log+='\nCancelled by user.\n';
-    showBulkOut(log,'info'); setBtnBusy(btn,false); return;
+    _pcSay(log,'info'); setBtnBusy(btn,false); return;
   }
 
   log+=`\nStep 2/2 — Running on ${pre.online_count} PC${pre.online_count>1?'s':''}…\n`;
-  showBulkOut(log,'info');
+  _pcSay(log,'info');
   btn.textContent='Running…';
 
   try{
@@ -15211,7 +15221,7 @@ async function runBulkPcCmd(devs, cmd, credBox, btn){
     const j=await r.json();
     if(!j.ok){
       log+='✗ '+(j.error||'failed')+'\n';
-      showBulkOut(log,'err'); setBtnBusy(btn,false); return;
+      _pcSay(log,'err'); setBtnBusy(btn,false); return;
     }
     log+='\n  ✓ '+j.ok_count+' succeeded · ✗ '+j.fail_count+' failed. Output shown in modal.\n';
     // Show full per-PC output in the dedicated modal
@@ -15231,10 +15241,10 @@ async function runBulkPcCmd(devs, cmd, credBox, btn){
     j.results.forEach(r=>{
       logAction(r.mac, 'run-cmd', user, r.ok?'ok':'fail', cmd);
     });
-    showBulkOut(log, j.fail_count?'warn':'ok');
+    _pcSay(log, j.fail_count?'warn':'ok');
   } catch(e){
     log+='✗ Network error: '+e.message+'\n';
-    showBulkOut(log,'err');
+    _pcSay(log,'err');
   }
   setBtnBusy(btn,false);
 }
@@ -15621,6 +15631,11 @@ function cmdStatusLine(items){
   return t;
 }
 
+function _outCount(o){
+  if(!o) return '';
+  const lines = String(o).replace(/\s+$/, '').split('\n').length;
+  return lines + ' line' + (lines !== 1 ? 's' : '');
+}
 // Step-by-step record of a command run, shown at the top of the output window
 function cmdSteps(){
   const t0 = performance.now(); let last = t0; const list = [];
@@ -15681,6 +15696,7 @@ function showCmdOutputModal(title, subtitle, items, steps){
     hdr.innerHTML =
       '<span style="color:'+(item.ok?'var(--online)':'var(--offline)')+';font-weight:bold">'+ic+'</span>'+
       '<span style="flex:1;font-family:var(--fm);color:var(--text)">'+escapeHtml(item.label||'?')+'</span>'+
+      '<span style="color:var(--muted);font-size:.66rem;font-family:var(--fm)">'+_outCount(item.output)+'</span>'+
       '<span style="color:var(--muted);font-size:.62rem">'+(item.ok?'OK':'FAIL')+'</span>';
 
     if(item.output || item.error){
@@ -15721,7 +15737,7 @@ function showCmdOutputModal(title, subtitle, items, steps){
     output.style.cssText = 'margin:0;padding:10px 12px;background:rgba(0,0,0,.35);'+
       'font-family:var(--fm);font-size:.7rem;color:var(--muted);line-height:1.5;'+
       'white-space:pre-wrap;word-break:break-word;overflow-y:auto;'+
-      'max-height:'+(items.filter(i=>!i.skipped).length === 1 ? '62vh' : '260px');   // one PC → use the window
+      (items.filter(i=>!i.skipped).length === 1 ? '' : 'max-height:300px;');   // one PC → the window scrolls, no box in a box
     if(item.error){
       output.innerHTML = '<span style="color:var(--offline)">ERROR: '+escapeHtml(item.error)+'</span>' +
         (item.output ? '\n\n' + escapeHtml(item.output) : '');
@@ -15762,7 +15778,8 @@ function openCmdOutputZoom(item){
   document.getElementById('cmdoutzoom-title').textContent =
     (item.ok ? '✓ ' : '✗ ') + (item.label || 'DEVICE OUTPUT');
   document.getElementById('cmdoutzoom-sub').textContent =
-    item.ok ? 'Command completed successfully' : 'Command failed — see output below';
+    (item.ok ? 'Command completed successfully' : 'Command failed — see output below') +
+    (item.output ? ' · ' + _outCount(item.output) + ' · ' + String(item.output).length.toLocaleString() + ' characters' : '');
   const body = document.getElementById('cmdoutzoom-body');
   body.innerHTML = '';
   if(item.error){
