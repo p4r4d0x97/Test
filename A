@@ -1,0 +1,41 @@
+import requests
+
+PASSWORDS = ["1515", "pass2", "pass3"]  # replace with your 3 passwords
+WRONG_MARKERS = ["invalid", "incorrect", "wrong", "unauthorized", "access denied"]
+
+def check_zebra_auth(base_url: str, passwords: list[str] = PASSWORDS) -> tuple[bool, str | None, requests.Session | None]:
+    url = f"{base_url.rstrip('/')}/authorize"
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Referer": url,
+        "Origin": base_url.rstrip("/"),
+    }
+
+    for pwd in passwords:
+        session = requests.Session()
+        resp = session.post(
+            url,
+            data={"0": pwd},
+            headers=headers,
+            allow_redirects=False,
+            timeout=5,
+        )
+
+        body = resp.text.lower()
+        location = (resp.headers.get("Location") or "").lower()
+
+        # Case 1: Printer redirects away from /authorize on success
+        if resp.status_code in (301, 302, 303) and "authorize" not in location:
+            return True, pwd, session
+
+        # Case 2: Printer returns 200 OK; reject if it still looks like the auth/error page
+        has_wrong_marker = any(m in body for m in WRONG_MARKERS)
+        still_on_auth_form = 'name="0"' in body or "enter password" in body or "authorization" in body
+        if resp.status_code == 200 and not has_wrong_marker and not still_on_auth_form:
+            return True, pwd, session
+
+    return False, None, None
+
+
+ok, matched_pwd, sess = check_zebra_auth("http://10.93.28.157")
+print("Authenticated:", ok, "Password:", matched_pwd)
