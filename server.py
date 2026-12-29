@@ -2828,29 +2828,56 @@ def _idle_quser(ip: str):
                        encoding="utf-8", errors="replace")
     return r.returncode, r.stdout or "", r.stderr or ""
 
-def pc_idle(ip: str, user: str, pwd: str) -> dict:
-    """{ok, state: active|disc|no_user, idle_min, user, sessions, error}"""
-    share = "\\\\" + ip + "\\IPC$"
-    okc, why = _copy_connect(share, user, pwd)
-    if not okc: return {"ok": False, "error": why}
-    try:
-        rc, out, err = _idle_quser(ip)
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "the PC did not answer in time"}
-    except FileNotFoundError:
-        return {"ok": False, "error": "quser is not available on this computer"}
-    finally:
-        _copy_disconnect(share)
+def _idle_from_text(out: str, err: str, rc: int):
+    """Turn quser output into the result dict (None when quser itself failed)."""
     sessions = parse_quser(out)
     if not sessions:
         msg = (err + " " + out).strip()
         if rc != 0 and msg and not re.search(r"no user exists|keine benutzer|nema korisnika", msg, re.I):
-            return {"ok": False, "error": msg[:200]}
+            return None
         return {"ok": True, "state": "no_user", "idle_min": 0, "user": "", "sessions": 0}
     live = [s for s in sessions if not s["disc"]]
     pick = min(live or sessions, key=lambda s: s["idle_min"])
     return {"ok": True, "state": "active" if live else "disc", "idle_min": pick["idle_min"],
             "user": pick["user"], "sessions": len(sessions)}
+
+def _idle_via_winrm(ip: str, user: str, pwd: str):
+    """Run quser ON the PC through PowerShell remoting (works when 'quser /server' is denied)."""
+    res, errs = _pcx_run_ps([ip], _PCX_SCRIPTS["quser"], {}, user, pwd, 45.0)
+    o = res.get(ip.upper())
+    if o is None:
+        return None, (errs.get(ip.upper()) or next(iter(errs.values()), "") or "no answer from WinRM")
+    text = str(o.get("text") or "")
+    r = _idle_from_text(text, "", 0 if parse_quser(text) or re.search(r"no user exists", text, re.I) else 1)
+    return r, ("" if r else text.strip()[:200] or "quser gave no answer")
+
+def pc_idle(ip: str, user: str, pwd: str) -> dict:
+    """{ok, state: active|disc|no_user, idle_min, user, sessions, error}
+
+    1) `quser /server:PC` (RPC; Windows 10/11 refuse it with 'Error 5' unless AllowRemoteRPC=1)
+    2) if that fails: quser run on the PC through WinRM with the same login."""
+    share = "\\\\" + ip + "\\IPC$"
+    why1 = ""
+    okc, why = _copy_connect(share, user, pwd)
+    if not okc: return {"ok": False, "error": why}
+    try:
+        rc, out, err = _idle_quser(ip)
+        r = _idle_from_text(out, err, rc)
+        if r: return r
+        why1 = (err + " " + out).strip()[:160]
+    except subprocess.TimeoutExpired:
+        why1 = "the PC did not answer in time"
+    except FileNotFoundError:
+        why1 = "quser is not available on this computer"
+    finally:
+        _copy_disconnect(share)
+    try:
+        r, why2 = _idle_via_winrm(ip, user, pwd)
+    except Exception as e:
+        r, why2 = None, str(e)[:200]
+    if r: return r
+    return {"ok": False, "error": f"quser: {why1 or 'failed'} · WinRM: {why2 or 'failed'}" +
+            ("  — fix: on the PC set HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\AllowRemoteRPC = 1 (DWORD), or enable WinRM" if re.search(r"error 5|access is denied", why1, re.I) else "")}
 
 def pcx_idle(d):
     ip, u, p = _pcx_args(d)
@@ -3398,6 +3425,11 @@ ConvertTo-Json -InputObject @{ results = $okList; errors = $errList } -Depth 8 -
 '''
 
 _PCX_SCRIPTS = {
+"quser": r'''
+$ErrorActionPreference = 'Continue'
+$t = (cmd /c "quser 2>&1") | Out-String
+[pscustomobject]@{ text = "$t" }
+''',
 "stats": r'''
 $os = Get-CimInstance Win32_OperatingSystem
 $cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"

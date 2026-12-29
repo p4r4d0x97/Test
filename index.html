@@ -11092,6 +11092,11 @@ async function renderPortStateInline(){
       <br>Credentials are used for this run only — never stored, never logged.
     </div>
     <div id="psr-last" style="font-size:.68rem;color:var(--muted)"></div>
+    <div style="display:flex;gap:12px;font-size:.68rem;color:var(--muted)">
+      <a href="#" onclick="document.querySelectorAll('.psr-ck').forEach(c=>c.checked=true);return false" style="color:var(--accent)">Select all</a>
+      <a href="#" onclick="document.querySelectorAll('.psr-ck').forEach(c=>c.checked=false);return false" style="color:var(--accent)">Select none</a>
+      <a href="#" onclick="document.querySelectorAll('.psr-ck').forEach(c=>c.checked=!c.checked);return false" style="color:var(--accent)">Invert</a>
+    </div>
     <div id="psr-sw" style="display:flex;flex-direction:column;gap:3px;max-height:140px;overflow:auto;padding:6px 8px;background:rgba(0,0,0,.2);border:1px solid var(--border);border-radius:6px;font-size:.7rem"></div>
     <input type="text" id="psr-user" class="sinput" placeholder="SSH username" style="width:100%;padding:8px 10px;font-family:var(--fm);font-size:.78rem" autocomplete="off">
     <input type="password" id="psr-pass" class="sinput" placeholder="SSH password" style="width:100%;padding:8px 10px;font-family:var(--fm);font-size:.78rem" autocomplete="off">
